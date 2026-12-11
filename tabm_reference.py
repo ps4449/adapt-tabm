@@ -12,7 +12,7 @@ warnings.warn(
 )
 
 # NOTE
-# The minimum required versions of the dependencies are specified in README.md.
+# The minimum required versions of the dependencies are specified in TABM_README.md.
 
 # ruff: noqa: E402
 import itertools

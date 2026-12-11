@@ -6,12 +6,18 @@ Usage (from paper/ directory):
     python tools/lookup_results.py <dataset> --seed <N>
     python tools/lookup_results.py <dataset> --arch tabm-lora
     python tools/lookup_results.py <dataset> --compare   # side-by-side tabm vs tabm-lora
+    python tools/lookup_results.py <dataset> --arch tabm-lora --run <run>
+
+`--run` picks which evaluation to read: `<run>-evaluation` and `<run>-ensemble-5`
+(default `0`). With `--compare` it applies to tabm-lora only; the TabM baseline
+always comes from `0-evaluation`.
 
 Examples:
     python tools/lookup_results.py california
     python tools/lookup_results.py california --seed 3
     python tools/lookup_results.py california --compare
     python tools/lookup_results.py adult --arch tabm-lora
+    python tools/lookup_results.py california --compare --run scale025
 """
 
 import argparse
@@ -30,12 +36,23 @@ def load_report(path: Path) -> dict:
     return json.loads(p.read_text())
 
 
-def get_eval_dir(arch: str, dataset: str) -> Path:
-    return EXP_ROOT / arch / dataset / '0-evaluation'
+def get_eval_dir(arch: str, dataset: str, run: str = '0') -> Path:
+    return EXP_ROOT / arch / dataset / f'{run}-evaluation'
 
 
-def get_ensemble_dir(arch: str, dataset: str, ensemble_size: int = 5) -> Path:
-    return EXP_ROOT / arch / dataset / f'0-ensemble-{ensemble_size}'
+def get_ensemble_dir(arch: str, dataset: str, run: str = '0', ensemble_size: int = 5) -> Path:
+    return EXP_ROOT / arch / dataset / f'{run}-ensemble-{ensemble_size}'
+
+
+def list_runs(arch: str, dataset: str) -> list[str]:
+    dataset_dir = EXP_ROOT / arch / dataset
+    if not dataset_dir.exists():
+        return []
+    return sorted(
+        d.name.removesuffix('-evaluation')
+        for d in dataset_dir.iterdir()
+        if d.is_dir() and d.name.endswith('-evaluation')
+    )
 
 
 def collect_seeds(eval_dir: Path) -> list[tuple[int, dict]]:
@@ -66,22 +83,27 @@ def std(xs):
     return (sum((x - m) ** 2 for x in xs) / len(xs)) ** 0.5
 
 
-def print_arch_summary(arch: str, dataset: str) -> list[float]:
-    eval_dir = get_eval_dir(arch, dataset)
+def print_arch_summary(arch: str, dataset: str, run: str = '0') -> list[float]:
+    eval_dir = get_eval_dir(arch, dataset, run)
     seeds = collect_seeds(eval_dir)
 
     if not seeds:
         print(f'  No results found at {eval_dir}')
+        runs = list_runs(arch, dataset)
+        if runs:
+            print(f'  Available runs: {", ".join(runs)}')
         return []
 
     first_r = seeds[0][1]
     model_cfg = first_r.get('config', {}).get('model', {})
     n_params = first_r.get('n_parameters', 'N/A')
 
+    print(f'  run          : {eval_dir}')
     print(f'  arch_type    : {model_cfg.get("arch_type", arch)}')
     print(f'  k            : {model_cfg.get("k", "N/A")}')
-    if 'rank' in model_cfg:
-        print(f'  rank         : {model_cfg["rank"]}')
+    for key in ('rank', 'lora_alpha', 'adapter_scale', 'lora_input_scaling'):
+        if key in model_cfg:
+            print(f'  {key:<13}: {model_cfg[key]}')
     print(f'  n_parameters : {n_params}')
     print(f'  seeds found  : {len(seeds)}')
     print()
@@ -109,7 +131,7 @@ def print_arch_summary(arch: str, dataset: str) -> list[float]:
         print(f'  {"Std":<6} {"":>10}  {std(vals):>10.4f}  {std(tests):>10.4f}')
 
     # Ensemble
-    ens_dir = get_ensemble_dir(arch, dataset)
+    ens_dir = get_ensemble_dir(arch, dataset, run)
     if ens_dir.exists():
         ens_reports = [
             load_report(d)
@@ -125,8 +147,8 @@ def print_arch_summary(arch: str, dataset: str) -> list[float]:
     return test_scores
 
 
-def print_seed_detail(arch: str, dataset: str, seed: int) -> None:
-    path = get_eval_dir(arch, dataset) / str(seed)
+def print_seed_detail(arch: str, dataset: str, seed: int, run: str = '0') -> None:
+    path = get_eval_dir(arch, dataset, run) / str(seed)
     r = load_report(path)
     if not r:
         print(f'  No report found at {path}')
@@ -168,6 +190,12 @@ def main():
     parser.add_argument('--arch', default='tabm', choices=ARCHS, help='Architecture to look up (default: tabm)')
     parser.add_argument('--seed', type=int, default=None, help='Show detail for a specific seed index')
     parser.add_argument('--compare', action='store_true', help='Compare tabm vs tabm-lora side by side')
+    parser.add_argument(
+        '--run',
+        default='0',
+        help='Evaluation run to read: <run>-evaluation / <run>-ensemble-5 (default: 0). '
+        'With --compare, applies to tabm-lora only.',
+    )
     args = parser.parse_args()
 
     sep = '=' * 60
@@ -185,12 +213,12 @@ def main():
     if args.compare:
         archs_to_show = ['tabm', 'tabm-lora']
         print(sep)
-        print(f'Comparison: tabm vs tabm-lora  |  dataset={dataset}')
+        print(f'Comparison: tabm vs tabm-lora  |  dataset={dataset}  run={args.run}')
         print(sep)
         summary = {}
         for arch in archs_to_show:
             print(f'\n[{arch}]')
-            tests = print_arch_summary(arch, dataset)
+            tests = print_arch_summary(arch, dataset, args.run if arch == 'tabm-lora' else '0')
             if tests:
                 summary[arch] = {'mean': mean(tests), 'std': std(tests)}
         if len(summary) == 2:
@@ -200,17 +228,17 @@ def main():
 
     if args.seed is not None:
         print(sep)
-        print(f'Seed detail  |  arch={args.arch}  dataset={dataset}  seed={args.seed}')
+        print(f'Seed detail  |  arch={args.arch}  dataset={dataset}  run={args.run}  seed={args.seed}')
         print(sep)
         print()
-        print_seed_detail(args.arch, dataset, args.seed)
+        print_seed_detail(args.arch, dataset, args.seed, args.run)
         return
 
     print(sep)
-    print(f'Results  |  arch={args.arch}  dataset={dataset}')
+    print(f'Results  |  arch={args.arch}  dataset={dataset}  run={args.run}')
     print(sep)
     print()
-    print_arch_summary(args.arch, dataset)
+    print_arch_summary(args.arch, dataset, args.run)
 
 
 if __name__ == '__main__':

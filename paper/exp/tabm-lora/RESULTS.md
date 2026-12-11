@@ -144,7 +144,7 @@ The rank-8 ensemble improves from a single-model mean of −0.4963 to −0.4894,
 
 **Log:** `logs/results/tablora_california_20260906_153246.txt`
 
-**Config:** `california/0-evaluation/0-rank16.toml`
+**Config:** rank=16, otherwise identical to Experiment #1 (the config file `california/0-evaluation/0-rank16.toml` was later removed; it is in commit `7998e947c`).
 
 **Dataset:** California Housing — regression (median house value)  
 **Metric:** negative RMSE (higher = better)
@@ -488,9 +488,10 @@ TabM. Confirmed rank=2 is not a viable direction.
 | TabLoRA rank=4 | −0.4523 | ±0.0017 | −0.4510 |
 | Δ | | | −0.0108 |
 
-**Best result with adapter_scale approach.** Gap narrowed to −0.011 from −0.057 at the start.
-Three changes drove this: (1) adapter_scale=0.25 reduces adapter over-contribution, (2)
-lora_input_scaling adds per-head input diversity, (3) lr/wd tuned specifically for LoRA dynamics.
+Gap narrowed to −0.011 from −0.057 at the start, driven by (1) adapter_scale=0.25 reducing
+adapter over-contribution and (2) lora_input_scaling adding per-head input diversity.
+**Tuning lr/wd did not help here:** the same setup with TabM's untuned lr/wd (Experiment #5)
+scored slightly better (−0.4511 mean / −0.4500 ens), so #5 remains the best adapter_scale result.
 
 ---
 
@@ -553,14 +554,24 @@ vs TabM's 3.78e-2) gained another 0.0014 on ensemble over the default values.
 
 ---
 
-## Experiment #14 — 2026-09-11 (multi-dataset comparison)
+## Experiment #14 — 2026-09-11 (alpha-only Optuna tune, evaluated on 5 datasets)
 
-> Log: `logs/results/comparison_20260911_181945.txt` (TabM, computed locally) +
-> cluster comparison run (TabLoRA), consolidated via `tools/compare_results.py`.
+> Logs (TabLoRA, one per dataset): `logs/results/tablora_california_20260911_144735.txt`,
+> `tablora_higgs-small_20260911_155532.txt`, `tablora_adult_20260911_153051.txt`,
+> `tablora_diamond_20260911_172341.txt`, `tablora_otto_20260911_175845.txt`.
+> TabM baseline: `logs/results/comparison_20260911_181945.txt` (computed locally),
+> consolidated via `tools/compare_results.py`.
+> Tuning source: SLURM job 34490 — Optuna search over `lora_alpha` (plus `dropout`, `lr`,
+> `weight_decay`) with rank fixed at 8.
 
-**Config:** rank=8, lora_alpha=0.5, lora_input_scaling=true, lr=1.1157e-3, wd=9.3899e-2,
-n_blocks=3, d_block=400 — same config as Experiment #13, reused as-is across all 5 datasets
-(not re-tuned per dataset; only `california` has had Optuna tuning for TabLoRA).
+**Config:** rank=8, lora_alpha=0.2774 (effective scale ≈ alpha/rank = 0.0347),
+lora_input_scaling=true, dropout=0.1834, lr=8.23e-4, wd=3.96e-2, n_blocks=3, d_block=400.
+Tuned on `california`, then reused as-is across all 5 datasets (not re-tuned per dataset;
+only `california` has had Optuna tuning for TabLoRA). All five logs record this same config.
+
+On `california` the tuned alpha (−0.4453 mean / −0.4439 ens) did **not** beat the manually
+chosen rank=8/alpha=0.5 config of Experiment #13 (−0.4448 / −0.4434), which motivated the
+joint rank+alpha search in Experiment #15.
 
 | Dataset | TabM Test | Ens-5 | TabLoRA Test | Ens-5 | Δ Test | Δ Ens |
 |---------|-----------|-------|--------------|-------|--------|-------|
@@ -575,8 +586,8 @@ scores are accuracy-style (classification, higher is better).
 
 ### Analysis
 
-**TabLoRA trails TabM on all 5 datasets**, with the config borrowed unchanged from California's
-tuned Experiment #13 — none of `adult`, `higgs-small`, `otto`, `diamond` have had their own
+**TabLoRA trails TabM on all 5 datasets**, with the config tuned on California in this
+experiment — none of `adult`, `higgs-small`, `otto`, `diamond` have had their own
 Optuna sweep for TabLoRA yet.
 
 **`adult` and `diamond` are nearly matched** (Δ Ens of −0.0008 and −0.0007) — the untuned config
@@ -597,8 +608,7 @@ about TabLoRA's viability outside California.
 > Log: `logs/results/tablora_california_20260911_225626.txt`
 > Config: `california/0-rank4-tuned-evaluation/0.toml`
 > Tuning source: SLURM job 34593 — 100-trial Optuna search over `rank` (categorical
-> 2/4/8/16), `lora_alpha`, `dropout`, `lr`, `weight_decay` jointly (see
-> `training_summary.md` for the full tuning-job rationale).
+> 2/4/8/16), `lora_alpha`, `dropout`, `lr`, `weight_decay` jointly.
 
 **Config:** rank=4, lora_alpha=0.14822 (effective scale ≈ alpha/rank = 0.037),
 lora_input_scaling=true, dropout=0.1787, lr=1.56e-3, wd=9.30e-2, n_blocks=3, d_block=400.

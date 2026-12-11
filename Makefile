@@ -16,12 +16,12 @@ docs:
 
 doctest:
 	uv run xdoctest tabm.py
-	uv run test_code_blocks.py README.md
+	uv run test_code_blocks.py TABM_README.md
 
 lint:
 	uv run typos tabm.py
 	uv run typos example.ipynb
-	uv run typos README.md
+	uv run typos TABM_README.md
 	uv run ruff check tabm.py
 	uv run ruff format --check tabm.py
 

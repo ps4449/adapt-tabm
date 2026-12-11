@@ -11,17 +11,20 @@
 #SBATCH --error=slurm/logs/error_%x_%j.err
 
 # Usage (run from the paper/ directory):
-#   sbatch slurm/evaluate_tablora.sh <evaluation_dir>
+#   sbatch slurm/data.sh
 #
-# Example:
-#   sbatch slurm/evaluate_tablora.sh exp/tabm-lora/california/0-evaluation
+# Takes no arguments. Meant to prepare the california dataset on the cluster.
+#
+# NOTE: lib/data.py has no command-line entry point, so the python call below
+# currently does nothing. To download the datasets, follow "Datasets" in
+# TABLORA.md (wget + tar into paper/data/).
 
 
 module load anaconda
 eval "$(conda shell.bash hook)"
 conda activate tabm
 
-cd $HOME/DL_project/adapt-tabm/paper
+cd $HOME/adapt-tabm/paper
 
 
 python lib/data.py california 

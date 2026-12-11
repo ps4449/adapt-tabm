@@ -1,3 +1,6 @@
+# Experiment #14 config (alpha-only tune on california, SLURM job 34490), as recorded in
+# logs/results/tablora_<dataset>_20260911_*.txt. lr, weight_decay and dropout are rounded
+# to the log's precision; replace with the exact tuned values from the job 34490 output.
 seed = 0
 batch_size = 256
 patience = 16
@@ -13,14 +16,14 @@ cat_policy = "ordinal"
 
 [optimizer]
 type = "AdamW"
-lr = 0.0011156557507850113
-weight_decay = 0.09389867213262516
+lr = 8.23e-4
+weight_decay = 3.96e-2
 
 [model]
 arch_type = "tabm-lora"
 k = 32
 rank = 8
-lora_alpha = 0.5
+lora_alpha = 0.27740252096148454
 lora_input_scaling = true
 share_training_batches = false
 
@@ -28,4 +31,4 @@ share_training_batches = false
 type = "MLP"
 n_blocks = 3
 d_block = 400
-dropout = 0.20769705860329654
+dropout = 0.1834
